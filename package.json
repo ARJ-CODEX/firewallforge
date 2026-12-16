@@ -1,0 +1,86 @@
+{
+  "name": "firewallforge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FirewallForge by A.R.J: friendly UFW firewall manager for Ubuntu with plan-first safety.",
+  "author": "A.R.J",
+  "homepage": "https://github.com/ARJ-CODEX/firewallforge",
+  "main": "main.js",
+  "desktopName": "FirewallForge",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/firewallforge.test.mjs",
+    "dist:linux": "electron-builder --linux AppImage deb --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.arj.firewallforge",
+    "productName": "FirewallForge",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "guide.js",
+      "icon-192.png",
+      "icon-512.png",
+      "LICENSE",
+      "GUIDE.md"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "System",
+      "icon": "icon-512.png",
+      "artifactName": "FirewallForge-${version}-linux-${arch}.${ext}",
+      "maintainer": "A.R.J <ARJ-CODEX@users.noreply.github.com>",
+      "synopsis": "Friendly UFW firewall manager for Ubuntu by A.R.J.",
+      "description": "FirewallForge by A.R.J: friendly UFW firewall manager for Ubuntu. Status, rules, presets, listening ports, plan-first safety with exact command preview and administrator approval. https://github.com/ARJ-CODEX/firewallforge",
+      "desktop": {
+        "entry": {
+          "Name": "FirewallForge",
+          "Comment": "Ubuntu firewall manager by A.R.J",
+          "Categories": "System;Utility;",
+          "Keywords": "firewall;ufw;security;ports;ubuntu;",
+          "StartupWMClass": "FirewallForge"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libdrm2",
+        "libgbm1",
+        "libasound2"
+      ]
+    }
+  }
+}

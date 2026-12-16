@@ -1,0 +1,96 @@
+# FirewallForge
+
+A friendly firewall manager for Ubuntu and similar Linux systems, by A.R.J.
+
+FirewallForge shows whether the UFW firewall is on, the current rules,
+default incoming and outgoing policies, installed application profiles, and
+the ports your computer is listening on. It can add and delete rules, apply
+presets (SSH, SSH with rate limiting, web server, file sharing, printing,
+custom port), change default policies, turn the firewall on or off, search
+and filter rules, and export a plain-text rules report.
+
+- Owner: A.R.J
+- GitHub: https://github.com/ARJ-CODEX
+- Repository: https://github.com/ARJ-CODEX/firewallforge
+- License: proprietary A.R.J license (see LICENSE)
+- Version: 1.0.0, unsigned Linux build (AppImage and .deb, x86_64)
+
+## Safety model
+
+Every change is a plan first. Before anything runs, FirewallForge shows the
+exact command, a plain-English explanation of the effect, and any warnings.
+You must tick a confirmation box; high-risk changes (turning the firewall
+on or off, denying SSH, deleting the SSH rule, dangerous default policies)
+require a second confirmation about lockout and protection risks. Plans
+expire after two minutes and can be used only once. Cancelling leaves the
+system unchanged.
+
+Privileged actions run only through the system administrator prompt
+(pkexec), with argument arrays and no shell. FirewallForge never asks for
+or stores your password and never runs privileged commands silently. If
+UFW or pkexec is missing, it fails closed with a clear message and changes
+nothing. All ports, protocols, IP addresses, networks, profile names, and
+comments are strictly validated in the main process; injection-style input
+is rejected before a plan exists.
+
+The renderer is sandboxed with context isolation and no Node integration,
+the interface works fully offline, and child processes are tracked, timed
+out, and killed on quit.
+
+## Requirements
+
+- Ubuntu or a similar Linux system (x86_64)
+- UFW installed (package name: `ufw`) for viewing and changing rules
+- pkexec (package name: `policykit-1`) for administrator approval
+
+Without UFW or pkexec, FirewallForge still opens, explains what is missing,
+and can list listening ports, but it will not change anything.
+
+## Install
+
+AppImage: make the file executable and run it.
+
+```sh
+chmod +x FirewallForge-1.0.0-linux-x86_64.AppImage
+./FirewallForge-1.0.0-linux-x86_64.AppImage
+```
+
+Debian package:
+
+```sh
+sudo apt install ./FirewallForge-1.0.0-linux-amd64.deb
+```
+
+The build is unsigned; verify downloads with the published SHA256SUMS.
+
+## Development
+
+```sh
+npm install
+npm test
+npm start
+npm run dist:linux
+```
+
+For interface testing without touching a real firewall, simulation mode
+uses sample data and dry-run plans only:
+
+```sh
+FF_MOCK=active npm start        # also: inactive, many, missing
+FF_DRY_RUN=1 npm start          # review real status, never execute
+```
+
+## Documentation
+
+- GUIDE.md: complete user guide (also available inside the app)
+- CONTRIBUTING.md: contribution and contributor-credit policy
+- docs/RUST_ASSESSMENT.md: measured Rust assessment
+- docs/LESSONS.md: mistakes, risks, and solutions recorded during the build
+- release/RELEASE_NOTES.md: release notes and checksums
+
+## Support and Pro
+
+FirewallForge is free to use and the free version is complete for everyday
+firewall management. A Pro and sponsor path is prepared in the app; no
+checkout, wallet address, or price is active until A.R.J publishes official
+details.
