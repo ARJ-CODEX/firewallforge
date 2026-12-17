@@ -68,3 +68,54 @@ Owner: A.R.J. Recorded during the 1.0.0 build (2026-12-16).
   The .deb then built successfully. Note xz compression of the Electron
   payload is slow on a throttled CPU (about 13 minutes here); allow a
   generous timeout so the build is not killed mid-compression.
+
+## Back law (2026-12-17)
+
+- **Lesson:** FirewallForge closed its window with no Stay/Exit question, so a stray
+  close could discard unsaved work or stop a running operation silently, and
+  child-process cleanup on quit was fire-and-forget.
+- **Fix:** the main process intercepts window `close` (`back-law.js`),
+  asks Stay / Exit (stronger wording when the renderer reports unsaved
+  changes or running work, or the main process knows work is running), and
+  after a confirmed Exit runs cleanup and awaits it (SIGTERM, bounded wait,
+  then SIGKILL for survivors) so no zombie/orphaned processes remain.
+  Internal Back/navigation is immediate unless unsaved data or a running
+  operation would be lost. Smoke/simulation runs bypass the prompt.
+- **Reuse:** keep the renderer dirty/running report honest whenever a new
+  editor or long operation is added, and cover the guard with
+  `tests/back-law.test.mjs`.
+
+## Similar-bugs audit (2026-12-17, GameBoostForge patterns)
+
+- **Spawn hang / orphaned grandchildren (present, fixed):** `run()` settled
+  only on `close` and killed only the direct child, so a pipe-holding
+  grandchild (for example under `pkexec`) could hang a plan forever and
+  survive quit. Fix: `proc.js` process-group spawn/kill, settle on `exit`
+  after a drain grace, group SIGKILL on quit. Real-grandchild tests added.
+- **CSP inline styles (present, fixed):** four `style="..."` attributes in
+  `app.js` were silently refused by `style-src 'self'`. Moved to stylesheet
+  classes; CSP not weakened. Static test forbids style attributes.
+- **Path guard (absent, hardened):** UFW profile names already came from a
+  fixed folder with a strict name check; profile files that are symlinks
+  or non-regular files are now skipped instead of followed.
+- **Absent / not applicable:** pending journal overwrite (no on-disk
+  pending record; plans are random single-use in-memory tokens),
+  auto-restore timer (none — no automatic firewall revert exists),
+  read-back sampling (every plan step's exit code is checked in order;
+  nothing is sampled).
+
+## Visual overflow audit (2026-12-17)
+
+- Hostile-seed Electron audit added (`tools/ui-overflow.js` +
+  `tools/ui-overflow-stub-preload.js`): every view plus plan modal and
+  profile select at 800x600, 1024x768, 1280x800, each also at 22px root
+  font, with long unbroken hostnames/rule targets/comments/profile names
+  and huge rule numbers. No overflow found (44/44): table wraps, mono
+  break-all, capped selects and `overflow-wrap:anywhere` already held.
+  Keep the audit in the release gate so it stays that way.
+
+## Permanent-test audit (2026-12-17, group C)
+
+- **No main-process job claim:** two plans could interleave ufw steps.
+  Fix: synchronous claim before token consumption. UFW profile file
+  cap (100) now sets `profilesTruncated`, shown in the UI.

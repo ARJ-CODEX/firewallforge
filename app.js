@@ -15,7 +15,21 @@ const VIEWS = [
   ['guide', 'Guide', 'Complete user guide'],
   ['support', 'Support', 'Pro, sponsor, and project links'],
 ];
-let state = { data: null, view: 'overview', history: [], prefill: null, ruleFilter: { query: '', action: 'all', direction: 'all' } };
+let state = { data: null, view: 'overview', history: [], prefill: null, addDraft: null, ruleFilter: { query: '', action: 'all', direction: 'all' } };
+let addFormInitial = null;
+function addFormValues() {
+  const g = id => { const e = document.getElementById(id); return e ? e.value : null; };
+  if (!document.getElementById('addForm')) return null;
+  return {
+    action: g('fAction'), direction: g('fDirection'), mode: g('fMode'),
+    port: g('fPort'), protocol: g('fProtocol'), from: g('fFrom'),
+    profile: g('fProfile'), comment: g('fComment'),
+  };
+}
+function addFormDirty() {
+  const v = addFormValues();
+  return !!v && addFormInitial !== null && JSON.stringify(v) !== addFormInitial;
+}
 
 function esc(value) {
   return String(value == null ? '' : value)
@@ -46,7 +60,16 @@ function buildNav() {
     btn.addEventListener('click', () => navigate(btn.dataset.view));
   }
 }
-function navigate(view, pushHistory = true) {
+async function navigate(view, pushHistory = true) {
+  if (state.view === 'add' && addFormDirty()) {
+    const ok = await backLawConfirm({
+      title: 'Discard unsaved rule changes?',
+      body: 'The Add Rule form has unsaved changes. Discard them and leave, or keep editing?',
+      keepLabel: 'Keep editing', discardLabel: 'Discard changes',
+    });
+    if (!ok) return false;
+    state.addDraft = null; addFormInitial = null;
+  }
   if (pushHistory && state.view !== view) state.history.push(state.view);
   state.view = view;
   const meta = VIEWS.find(v => v[0] === view);
@@ -58,10 +81,11 @@ function navigate(view, pushHistory = true) {
   buildNav();
   render();
   content.focus({ preventScroll: true });
+  return true;
 }
-$('#backBtn').addEventListener('click', () => {
-  const previous = state.history.pop() || 'overview';
-  navigate(previous, false);
+$('#backBtn').addEventListener('click', async () => {
+  const previous = state.history[state.history.length - 1] || 'overview';
+  if (await navigate(previous, false)) state.history.pop();
 });
 $('#menuBtn').addEventListener('click', () => {
   $('#drawer').classList.add('open');
@@ -77,6 +101,10 @@ $('#reduceMotion').addEventListener('change', e => {
 $('#refreshBtn').addEventListener('click', () => refresh(true));
 
 async function refresh(announce) {
+  if (state.view === 'add' && addFormInitial !== null) {
+    const draft = addFormValues();
+    if (draft) state.addDraft = draft;
+  }
   loading('Reading firewall status...');
   try {
     state.data = await api.overview();
@@ -164,6 +192,7 @@ function showPlan(plan) {
     try {
       const result = await api.planExecute(plan.planId);
       close();
+      state.addDraft = null; addFormInitial = null;
       toast(result.message);
       await refresh(false);
     } catch (e) {
@@ -184,7 +213,7 @@ function statusLabel(s) {
 }
 
 function renderOverview() {
-  const { status: s, listening, profiles } = state.data;
+  const { status: s, listening, profiles, profilesTruncated } = state.data;
   const shieldClass = s.active ? 'on' : (s.status === 'inactive' ? 'off' : 'unknown');
   const shieldText = s.active ? 'PROTECTED' : (s.status === 'inactive' ? 'NOT PROTECTED' : 'UNKNOWN');
   const sshAllowed = (s.rules || []).some(r => r.direction === 'in'
@@ -213,7 +242,7 @@ function renderOverview() {
     ${alerts}
     <div class="card hero">
       <div class="shield ${shieldClass}">${esc(shieldText)}</div>
-      <div style="flex:1;min-width:min(260px,100%)">
+      <div class="hero-main">
         <div class="big" id="statusBig">${esc(statusLabel(s))}</div>
         <p class="sub">Computer: ${esc(s.hostname)}${s.logging ? ` - Logging: ${esc(s.logging)}` : ''}</p>
         <div class="toolbar">
@@ -223,7 +252,7 @@ function renderOverview() {
         </div>
       </div>
     </div>
-    <div class="grid" style="margin-top:16px">
+    <div class="grid grid-spaced">
       <div class="card"><h3>Default incoming</h3><div class="big">${esc(s.defaults.incoming || 'Unknown')}</div>
         <p class="sub">Traffic arriving that matches no rule.</p>
         <div class="toolbar">${['allow', 'deny', 'reject'].map(p =>
@@ -239,7 +268,7 @@ function renderOverview() {
         <button class="btn ghost small" id="gotoRules">Review rules</button></div>
       <div class="card"><h3>Listening ports</h3><div class="big">${fmt.format(listening.length)}</div>
         <p class="sub">${fmt.format(exposed)} reachable beyond this computer before firewall filtering.
-        ${fmt.format(profiles.length)} application profiles installed.</p>
+        ${fmt.format(profiles.length)} application profiles installed${profilesTruncated ? ' (profile list truncated at 100 files)' : ''}.</p>
         <button class="btn ghost small" id="gotoListening">Review listening ports</button></div>
     </div>`;
   const on = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('click', fn); };
@@ -344,11 +373,11 @@ function renderRules() {
 
 function renderAdd() {
   const profiles = state.data.profiles || [];
-  const pre = state.prefill || {};
+  const pre = state.prefill || state.addDraft || {};
   state.prefill = null;
   content.innerHTML = `
   <form id="addForm" class="card" novalidate>
-    <h3 style="color:var(--text);font-size:18px">New rule</h3>
+    <h3 class="form-title">New rule</h3>
     <p class="sub">Nothing is applied from this form directly. Submitting builds a plan for your review.</p>
     <div class="field"><label>Action</label>
       <div class="radio-row">
@@ -371,11 +400,11 @@ function renderAdd() {
         </select></div>
       <div class="field"><label for="fMode">Target type</label>
         <select id="fMode">
-          <option value="port">Port</option>
-          <option value="profile" ${profiles.length ? '' : 'disabled'}>Application profile${profiles.length ? '' : ' (none installed)'}</option>
+          <option value="port" ${pre.mode !== 'profile' ? 'selected' : ''}>Port</option>
+          <option value="profile" ${pre.mode === 'profile' ? 'selected' : ''} ${profiles.length ? '' : 'disabled'}>Application profile${profiles.length ? '' : ' (none installed)'}</option>
         </select></div>
     </div>
-    <div id="portFields">
+    <div id="portFields" ${pre.mode === 'profile' ? 'hidden' : ''}>
       <div class="form-grid">
         <div class="field"><label for="fPort">Port or range</label>
           <input type="text" id="fPort" inputmode="numeric" placeholder="22 or 8000:8010" value="${esc(pre.port || '')}">
@@ -387,14 +416,14 @@ function renderAdd() {
             <option value="any" ${pre.protocol === 'any' ? 'selected' : ''}>Both (TCP and UDP)</option>
           </select></div>
         <div class="field"><label for="fFrom">Only from/to this address (optional)</label>
-          <input type="text" id="fFrom" placeholder="192.168.1.0/24" value="">
+          <input type="text" id="fFrom" placeholder="192.168.1.0/24" value="${esc(pre.from || '')}">
           <p class="hint">An IP address or network. Leave empty for everywhere; restricting is safer.</p></div>
       </div>
     </div>
-    <div id="profileFields" hidden>
+    <div id="profileFields" ${pre.mode === 'profile' ? '' : 'hidden'}>
       <div class="field"><label for="fProfile">Application profile</label>
         <select id="fProfile">${profiles.map(p =>
-          `<option value="${esc(p.name)}">${esc(p.name)}${p.ports ? ` (ports ${esc(p.ports)})` : ''}${p.title ? ` - ${esc(p.title)}` : ''}</option>`).join('')}
+          `<option value="${esc(p.name)}" ${pre.profile === p.name ? 'selected' : ''}>${esc(p.name)}${p.ports ? ` (ports ${esc(p.ports)})` : ''}${p.title ? ` - ${esc(p.title)}` : ''}</option>`).join('')}
         </select>
         <p class="hint">Profiles are provided by installed applications.</p></div>
     </div>
@@ -420,6 +449,7 @@ function renderAdd() {
       radio.checked = radio.value === e.target.value;
     }
   });
+  addFormInitial = JSON.stringify(addFormValues());
   $('#addBack').addEventListener('click', () => $('#backBtn').click());
   $('#addForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -484,7 +514,7 @@ function renderListening() {
         <td>${esc(r.service || '')}</td>
         <td>${esc(r.process || 'Unknown')}</td>
         <td><span class="pill ${r.loopback ? 'dim' : 'warn'}">${esc(r.exposure)}</span></td>
-        <td><div class="toolbar" style="margin:0">
+        <td><div class="toolbar toolbar-flush">
           <button class="btn ghost small" data-listen-allow="${r.port}:${r.protocol}">Allow...</button>
           <button class="btn ghost small" data-listen-deny="${r.port}:${r.protocol}">Deny...</button>
         </div></td></tr>`).join('')}</tbody></table></div>`
@@ -525,7 +555,7 @@ function renderSupport() {
           <dt>GitHub</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX">github.com/ARJ-CODEX</button></dd>
           <dt>Repository</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX/firewallforge">github.com/ARJ-CODEX/firewallforge</button></dd>
           <dt>License</dt><dd>Proprietary A.R.J license</dd>
-          <dt>Version</dt><dd>1.0.0 (unsigned build)</dd>
+          <dt>Version</dt><dd>1.0.1 (unsigned build)</dd>
         </dl></div>
       <div class="card"><h3>Contributor credit</h3>
         <p>A verified bug reporter may opt in to be credited by chosen display name and GitHub
@@ -542,3 +572,89 @@ function renderSupport() {
 
 buildNav();
 refresh(false);
+
+/* ---------- Back law (2026-12-17) ----------
+   Internal Back/navigation is immediate unless unsaved changes or a running
+   operation would be lost; then a clear Keep/Discard (or Stay/Cancel)
+   choice is shown. The renderer also reports dirty/running state to the
+   main process, which asks Stay / Exit before the window closes. */
+function backLawConfirm({ title, body, keepLabel = 'Keep editing', discardLabel = 'Discard' }) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;' +
+      'align-items:center;justify-content:center;padding:18px;box-sizing:border-box;' +
+      'background:rgba(0,0,0,.72)';
+    const card = document.createElement('div');
+    card.style.cssText = 'box-sizing:border-box;width:min(440px,92vw);max-height:88vh;overflow:auto;' +
+      'background:linear-gradient(160deg,#1c1a17,#0a0a0c 55%);color:#f5efe2;' +
+      'border:1px solid #e8b33c;border-radius:16px;padding:22px;' +
+      'box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.14);' +
+      'font:15px/1.5 system-ui,sans-serif';
+    const h = document.createElement('h2');
+    h.textContent = title;
+    h.style.cssText = 'margin:0 0 10px;font-size:19px;color:#ffd977;overflow-wrap:anywhere';
+    const p = document.createElement('p');
+    p.textContent = body;
+    p.style.cssText = 'margin:0 0 18px;color:#e8e0cd;overflow-wrap:anywhere';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap';
+    const keep = document.createElement('button');
+    keep.type = 'button'; keep.textContent = keepLabel;
+    keep.style.cssText = 'min-height:44px;padding:10px 18px;border-radius:10px;cursor:pointer;' +
+      'background:transparent;color:#ffd977;border:1px solid #e8b33c;font:inherit;font-weight:600';
+    const discard = document.createElement('button');
+    discard.type = 'button'; discard.textContent = discardLabel;
+    discard.style.cssText = 'min-height:44px;padding:10px 18px;border-radius:10px;cursor:pointer;' +
+      'background:linear-gradient(160deg,#ff4d55,#b3001b);color:#fff;border:1px solid #ff8a90;' +
+      'font:inherit;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)';
+    const done = value => {
+      document.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      resolve(value);
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    keep.addEventListener('click', () => done(false));
+    discard.addEventListener('click', () => done(true));
+    overlay.addEventListener('click', e => { if (e.target === overlay) done(false); });
+    row.append(keep, discard);
+    card.append(h, p, row);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    keep.focus();
+  });
+}
+let __backLawLastState = '';
+function backLawReport(bridge, dirty, running, detail) {
+  const state = { dirty: !!dirty, running: !!running, detail: detail || '' };
+  const key = JSON.stringify(state);
+  if (key === __backLawLastState) return;
+  __backLawLastState = key;
+  try {
+    if (bridge && typeof bridge.reportExitState === 'function') bridge.reportExitState(state);
+  } catch { /* main process also tracks running work itself */ }
+}
+function backLawWatch(bridge, check) {
+  const tick = () => {
+    try {
+      const r = check() || {};
+      backLawReport(bridge, r.dirty, r.running, r.detail);
+    } catch { /* a transient DOM state must never break the app */ }
+  };
+  tick();
+  setInterval(tick, 600);
+}
+
+backLawWatch(window.firewallForge, () => {
+  const draft = state.addDraft;
+  const draftDirty = !!draft && !!(draft.port || draft.comment || draft.from ||
+    draft.action !== 'allow' || draft.direction !== 'in' || draft.mode === 'profile' ||
+    draft.protocol !== 'tcp');
+  const dirty = addFormDirty() || draftDirty;
+  return { dirty, detail: dirty ? 'The Add Rule form has unsaved changes.' : '' };
+});

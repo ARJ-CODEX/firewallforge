@@ -151,3 +151,9 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
 }
+
+/* CSP-safe layout helpers (style-src 'self' blocks style attributes) */
+.hero-main{flex:1;min-width:min(260px,100%)}
+.grid-spaced{margin-top:16px}
+.card h3.form-title{color:var(--text);font-size:18px}
+.toolbar-flush{margin:0}

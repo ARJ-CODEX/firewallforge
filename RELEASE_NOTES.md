@@ -1,3 +1,24 @@
+# FirewallForge 1.0.1
+
+Back-law release by A.R.J. Native Linux desktop application: AppImage and
+.deb (x64), unsigned; verify downloads against SHA256SUMS.
+
+- Closing the window now asks Stay / Exit first, with stronger wording when
+  unsaved changes or a running operation would be lost.
+- Internal Back/navigation is immediate unless unsaved data or a running
+  operation is at stake, then it asks with clear Keep/Discard options.
+- A confirmed exit runs cleanup and waits for helper processes to end, so
+  no zombie or orphaned processes remain. Saved data and settings are
+  preserved.
+- Similar-bugs audit fixes: helper commands run in their own process
+  group and are group-killed on timeout/quit; inline styles blocked by
+  the strict CSP moved to stylesheet classes; symlinked UFW profile files
+  are skipped instead of followed.
+
+- Permanent-test audit: firewall plans take a main-process claim before token consumption, and the profile-file cap reports truncation.
+
+---
+
 # FirewallForge 1.0.0 - Release Notes
 
 By A.R.J. Official GitHub: https://github.com/ARJ-CODEX

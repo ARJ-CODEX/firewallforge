@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.1
+
+- Back law: closing the FirewallForge window now asks Stay / Exit first, with
+  stronger wording when unsaved changes or a running operation would be
+  lost. Internal Back/navigation stays immediate unless unsaved data or a
+  running operation is at stake, then it asks with clear options.
+- Confirmed exit runs cleanup and waits for helper processes to end, so
+  no zombie or orphaned processes remain. Saved data/config preserved.
+- Similar-bugs audit fixes (process-group kill, CSP-safe styles,
+  canonical path guards, full read-back verification where applicable).
+- Unsigned Linux x86_64 AppImage and .deb; verify the SHA-256 checksums.
+
+- Permanent-test audit: firewall plans take a main-process claim before token consumption, and the profile-file cap reports truncation.
+
 ## 1.0.0 - 2026-12-16
 
 First release of FirewallForge by A.R.J.

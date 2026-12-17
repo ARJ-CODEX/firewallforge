@@ -13,7 +13,7 @@ and filter rules, and export a plain-text rules report.
 - GitHub: https://github.com/ARJ-CODEX
 - Repository: https://github.com/ARJ-CODEX/firewallforge
 - License: proprietary A.R.J license (see LICENSE)
-- Version: 1.0.0, unsigned Linux build (AppImage and .deb, x86_64)
+- Version: 1.0.1, unsigned Linux build (AppImage and .deb, x86_64)
 
 ## Safety model
 
@@ -51,14 +51,14 @@ and can list listening ports, but it will not change anything.
 AppImage: make the file executable and run it.
 
 ```sh
-chmod +x FirewallForge-1.0.0-linux-x86_64.AppImage
-./FirewallForge-1.0.0-linux-x86_64.AppImage
+chmod +x FirewallForge-1.0.1-linux-x86_64.AppImage
+./FirewallForge-1.0.1-linux-x86_64.AppImage
 ```
 
 Debian package:
 
 ```sh
-sudo apt install ./FirewallForge-1.0.0-linux-amd64.deb
+sudo apt install ./FirewallForge-1.0.1-linux-amd64.deb
 ```
 
 The build is unsigned; verify downloads with the published SHA256SUMS.
@@ -94,3 +94,19 @@ FirewallForge is free to use and the free version is complete for everyday
 firewall management. A Pro and sponsor path is prepared in the app; no
 checkout, wallet address, or price is active until A.R.J publishes official
 details.
+
+## Version 1.0.1 — closing and unsaved changes
+
+Closing the FirewallForge window always asks **Stay** or **Exit** first, so the
+app never closes by accident from its main screen. The question is
+stronger when there are unsaved changes or work is running, and choosing
+Stay leaves everything untouched. Internal Back/navigation is immediate
+unless unsaved data or a running operation would be lost. Leaving the Add Rule form with unsaved changes asks whether to discard them or keep editing.
+After you confirm Exit, FirewallForge stops its own helper processes and waits
+for cleanup, so no zombie or orphaned processes are left behind. Saved
+data and settings are preserved.
+
+Download FirewallForge 1.0.1 (AppImage or .deb, Linux x86_64, unsigned) from
+the official releases page:
+https://github.com/ARJ-CODEX/firewallforge/releases — verify your download
+against the published `SHA256SUMS` before installing.

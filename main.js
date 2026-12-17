@@ -5,11 +5,12 @@
    the interface, and executed once through pkexec with an argv array.
    No shell is ever involved, and nothing runs silently with privileges. */
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { installBackLaw, killChildrenAndWait, waitUntil } = require('./back-law');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { runProcess, killTree } = require('./proc');
 const core = require('./core');
 
 const children = new Set();
@@ -24,24 +25,7 @@ const MOCK = process.env.FF_MOCK || ''; // "active" | "inactive" | "many" | "mis
 const DRY_RUN = process.env.FF_DRY_RUN === '1' || MOCK !== '';
 
 function run(cmd, args, timeoutMs = 20000) {
-  return new Promise(resolve => {
-    let out = '', err = '', done = false;
-    let child;
-    try {
-      child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
-    } catch (e) { return resolve({ code: -1, out, err: String(e), missing: false }); }
-    children.add(child);
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeoutMs);
-    child.stdout.on('data', d => { if (out.length < 2_000_000) out += d; });
-    child.stderr.on('data', d => { if (err.length < 200_000) err += d; });
-    child.on('error', e => finish(-1, String(e), e && e.code === 'ENOENT'));
-    child.on('close', code => finish(code == null ? -1 : code));
-    function finish(code, e, missing) {
-      if (done) return; done = true;
-      clearTimeout(timer); children.delete(child);
-      resolve({ code, out, err: e || err, missing: Boolean(missing) });
-    }
-  });
+  return runProcess(cmd, args, { timeoutMs, children });
 }
 
 async function which(cmd) {
@@ -96,15 +80,21 @@ const MOCK_LISTENING = [
 
 /* ---------------- Reading system state (unprivileged) ---------------- */
 
+let lastProfilesTruncated = false;
 async function readProfiles() {
+  lastProfilesTruncated = false;
   if (MOCK && MOCK !== 'missing') return MOCK_PROFILES;
   const profiles = [];
   try {
     const names = await fsp.readdir('/etc/ufw/applications.d');
+    lastProfilesTruncated = names.length > 100;
     for (const name of names.slice(0, 100)) {
-      if (!/^[A-Za-z0-9._-]+$/.test(name)) continue;
+      if (!/^[A-Za-z0-9._-]+$/.test(name) || name === '.' || name === '..') continue;
       try {
-        const text = await fsp.readFile(path.join('/etc/ufw/applications.d', name), 'utf8');
+        const file = path.join('/etc/ufw/applications.d', name);
+        const st = await fsp.lstat(file);
+        if (!st.isFile() || st.isSymbolicLink()) continue;
+        const text = await fsp.readFile(file, 'utf8');
         profiles.push(...core.parseAppProfiles(text.slice(0, 200000)));
       } catch {}
     }
@@ -198,7 +188,8 @@ async function overview() {
     readListening().catch(() => []),
     readProfiles().catch(() => []),
   ]);
-  return { status, listening, profiles, presets: core.PRESETS };
+  return { status, listening, profiles, profilesTruncated: lastProfilesTruncated,
+    presets: core.PRESETS };
 }
 
 /* ---------------- Plans: create, cancel, execute once ---------------- */
@@ -222,7 +213,17 @@ async function createPlan(request) {
   return { planId, expiresAt, ...plan, dryRun: DRY_RUN, simulation: MOCK !== '' };
 }
 
+let executeBusy = false;
 async function executePlan(planId) {
+  // Main-process job claim: two firewall plans must never interleave ufw
+  // steps. Claimed before the plan token is consumed, so a refused
+  // second plan remains valid for retry.
+  if (executeBusy) throw new Error('Another firewall change is already being applied. Wait for it to finish, then confirm this preview again.');
+  executeBusy = true;
+  try { return await executePlanClaimed(planId); }
+  finally { executeBusy = false; }
+}
+async function executePlanClaimed(planId) {
   const plan = planStore.consume(planId); // single-use; throws if expired/replayed
   if (DRY_RUN) {
     return {
@@ -286,7 +287,7 @@ handle('ff:overview', () => overview());
 handle('ff:status-admin', () => readStatusWithAdmin());
 handle('ff:plan-create', ({ request }) => createPlan(request));
 handle('ff:plan-cancel', ({ planId }) => ({ cancelled: planStore.cancel(String(planId)) }));
-handle('ff:plan-execute', ({ planId }) => executePlan(String(planId)));
+handle('ff:plan-execute', ({ planId }) => backLawTrack(() => executePlan(String(planId))));
 handle('ff:export-report', () => exportReport());
 handle('ff:open-external', async ({ url }) => {
   const allowed = [
@@ -302,6 +303,22 @@ handle('ff:open-external', async ({ url }) => {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/* Back law (2026-12-17): closing the window asks Stay / Exit first,
+   with stronger wording while work is running; a confirmed exit runs
+   cleanup and waits for it, leaving no zombie processes. */
+let backLawBusy = 0;
+function backLawTrack(fn) {
+  backLawBusy++;
+  return Promise.resolve().then(fn).finally(() => { backLawBusy--; });
+}
+const backLaw = installBackLaw({
+  app, dialog, ipcMain, appName: 'FirewallForge',
+  runningDetail: 'A firewall plan is being applied. Exiting will stop the command; check the rule list after reopening.',
+  getRunning: () => backLawBusy > 0,
+  cleanup: async () => {
+    await killChildrenAndWait(children);
+  },
+});
 function createWindow() {
   win = new BrowserWindow({
     width: 1180, height: 800, minWidth: 720, minHeight: 540,
@@ -314,6 +331,7 @@ function createWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  backLaw.guard(win);
   win.loadFile(path.join(__dirname, 'index.html'));
 
   if (process.argv.includes('--smoke')) {
@@ -439,6 +457,6 @@ else {
   app.whenReady().then(createWindow);
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {
-    for (const child of children) { try { child.kill('SIGTERM'); } catch {} }
+    for (const child of children) killTree(child, 'SIGKILL');
   });
 }

@@ -1,5 +1,7 @@
 # FirewallForge User Guide
 
+Version 1.0.1. Download: https://github.com/ARJ-CODEX/firewallforge/releases
+
 By A.R.J. Official GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/firewallforge
 
@@ -64,3 +66,7 @@ FirewallForge is free to use and the free version is complete for everyday firew
 ## Contributor credit
 
 A verified bug reporter may opt in to be credited by chosen display name and GitHub profile as a development contributor. A.R.J remains the owner. Official GitHub: https://github.com/ARJ-CODEX and this project: https://github.com/ARJ-CODEX/firewallforge
+
+## Closing the app and unsaved changes
+
+Closing the FirewallForge window always asks Stay or Exit first, so the app never closes by accident from its main screen. The question is stronger when there are unsaved changes or work is running, and choosing Stay leaves everything untouched. Leaving the Add Rule form with unsaved changes asks whether to discard them or keep editing. Refreshing preserves the form values. If a firewall plan is being applied, the exit question warns before the command is stopped. After you confirm Exit, FirewallForge stops its own helper processes and waits for cleanup, so no zombie or orphaned processes are left behind. Your saved data and settings are preserved.
