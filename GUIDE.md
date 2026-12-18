@@ -1,6 +1,6 @@
 # FirewallForge User Guide
 
-Version 1.0.1. Download: https://github.com/ARJ-CODEX/firewallforge/releases
+Version 1.0.2. Download: https://github.com/ARJ-CODEX/firewallforge/releases
 
 By A.R.J. Official GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/firewallforge

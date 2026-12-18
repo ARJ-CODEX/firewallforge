@@ -555,7 +555,7 @@ function renderSupport() {
           <dt>GitHub</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX">github.com/ARJ-CODEX</button></dd>
           <dt>Repository</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX/firewallforge">github.com/ARJ-CODEX/firewallforge</button></dd>
           <dt>License</dt><dd>Proprietary A.R.J license</dd>
-          <dt>Version</dt><dd>1.0.1 (unsigned build)</dd>
+          <dt>Version</dt><dd>1.0.2 (unsigned build)</dd>
         </dl></div>
       <div class="card"><h3>Contributor credit</h3>
         <p>A verified bug reporter may opt in to be credited by chosen display name and GitHub

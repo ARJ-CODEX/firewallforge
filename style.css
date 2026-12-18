@@ -157,3 +157,8 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 .grid-spaced{margin-top:16px}
 .card h3.form-title{color:var(--text);font-size:18px}
 .toolbar-flush{margin:0}
+
+/* Scrollability audit 2026-12-18: the fixed-height drawer had no
+   overflow-y, so nav items below the window height were unreachable
+   (no scroller). Let the drawer scroll internally. */
+#drawer{overflow-y:auto}

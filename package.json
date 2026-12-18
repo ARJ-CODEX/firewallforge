@@ -1,6 +1,6 @@
 {
   "name": "firewallforge",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "FirewallForge by A.R.J: friendly UFW firewall manager for Ubuntu with plan-first safety.",
   "author": "A.R.J",
