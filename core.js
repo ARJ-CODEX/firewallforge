@@ -5,6 +5,8 @@
    single-use expiring plan tokens, filtering, and report export.
    Nothing in this file executes commands. */
 const net = require('net');
+const fsp = require('fs/promises');
+const path = require('path');
 
 const ACTIONS = ['allow', 'deny', 'reject', 'limit'];
 const DIRECTIONS = ['in', 'out'];
@@ -151,7 +153,7 @@ function parseUfwRules(text) {
     if (rules.length >= MAX_RULES) break;
     // Numbered: "[ 1] 22/tcp   ALLOW IN   Anywhere"
     // Plain:    "22/tcp   ALLOW IN   Anywhere   # comment"
-    const m = line.match(/^\s*(?:\[\s*(\d{1,6})\]\s*)?(.+?)\s{2,}(ALLOW|DENY|REJECT|LIMIT)\s+(IN|OUT)\s{2,}(.+?)\s*$/i);
+    const m = line.match(/^\s*(?:\[\s*(\d{1,6})\]\s*)?(.+?)\s{2,}(ALLOW|DENY|REJECT|LIMIT)\s+(IN|OUT|FWD)\s{2,}(.+?)\s*$/i);
     if (!m) continue;
     const to = cleanText(m[2], 120);
     if (!to || /^-+$/.test(to) || /^to$/i.test(to)) continue;
@@ -300,7 +302,11 @@ function ruleArgv(rule) {
   if (rule.profile) {
     argv.push(rule.profile);
   } else if (rule.from) {
-    argv.push('from', rule.from, 'to', 'any', 'port', rule.portSpec.text);
+    // Incoming restricts the source; outgoing restricts the destination.
+    // Using 'from' for an outgoing rule would match the local source
+    // address instead of the remote address the user chose.
+    if (rule.direction === 'out') argv.push('from', 'any', 'to', rule.from, 'port', rule.portSpec.text);
+    else argv.push('from', rule.from, 'to', 'any', 'port', rule.portSpec.text);
     if (rule.protocol !== 'any') argv.push('proto', rule.protocol);
   } else {
     argv.push(rule.protocol === 'any' ? rule.portSpec.text : `${rule.portSpec.text}/${rule.protocol}`);
@@ -334,6 +340,7 @@ function normalizeRule(input, knownProfiles) {
       throw new Error('That application profile is not installed on this system.');
     }
     if (input.from) throw new Error('A source address cannot be combined with an application profile here.');
+    if (input.port || input.protocol) throw new Error('A port cannot be combined with an application profile here.');
     return { action, direction, profile, comment: comment.text };
   }
   const portSpec = validatePortSpec(input.port);
@@ -348,13 +355,42 @@ function normalizeRule(input, knownProfiles) {
   return { action, direction, portSpec, protocol, from: from.text, comment: comment.text };
 }
 
-function sshExposure(rules) {
-  return (rules || []).some(r => r.direction === 'in' && (r.action === 'allow' || r.action === 'limit')
-    && (/(^|\D)22(\/tcp|\s|$)/.test(r.to) || /openssh/i.test(r.to)));
+/* Does a UFW target/ports spec (e.g. "22,443/tcp", "20:25/tcp",
+   "137,138/udp|139,445/tcp", "22/tcp (v6)") include TCP port 22?
+   A plain regex missed multiport and range rules, which hid SSH
+   lockout warnings when such a rule was deleted. */
+function specIncludesSsh(spec) {
+  for (const part of String(spec || '').split('|')) {
+    const token = part.trim().split(/\s+/)[0].replace(/\(v6\)$/i, '');
+    const slash = token.lastIndexOf('/');
+    const ports = slash === -1 ? token : token.slice(0, slash);
+    const proto = slash === -1 ? '' : token.slice(slash + 1).toLowerCase();
+    if (proto && proto !== 'tcp') continue;
+    for (const piece of ports.split(',')) {
+      const range = piece.match(/^(\d{1,5}):(\d{1,5})$/);
+      if (range) {
+        if (Number(range[1]) <= 22 && Number(range[2]) >= 22) return true;
+      } else if (piece === '22') return true;
+    }
+  }
+  return false;
 }
 
-function touchesSsh(rule) {
-  if (rule.profile) return /openssh/i.test(rule.profile);
+function sshExposure(rules, profilePorts) {
+  return (rules || []).some(r => {
+    if (r.direction !== 'in' || (r.action !== 'allow' && r.action !== 'limit')) return false;
+    if (specIncludesSsh(r.to) || /openssh/i.test(r.to)) return true;
+    const ports = profilePorts && profilePorts[r.to];
+    return Boolean(ports && specIncludesSsh(ports));
+  });
+}
+
+function touchesSsh(rule, profilePorts) {
+  if (rule.profile) {
+    if (/openssh/i.test(rule.profile)) return true;
+    const ports = profilePorts && profilePorts[rule.profile];
+    return Boolean(ports && specIncludesSsh(ports));
+  }
   return rule.portSpec && rule.portSpec.start <= 22 && rule.portSpec.end >= 22
     && (rule.protocol === 'tcp' || rule.protocol === 'any');
 }
@@ -381,7 +417,7 @@ function buildPlan(request, context = {}) {
       effect = 'The firewall becomes active immediately and starts enforcing the current rules and default policies. '
         + 'Connections that no rule allows will be blocked according to the default incoming policy.';
       risk = 'high';
-      if (!sshExposure(rules)) {
+      if (!sshExposure(rules, context.profilePorts)) {
         warnings.push('No rule currently allows SSH (port 22). If you manage this computer remotely over SSH, '
           + 'turning the firewall on can lock you out. Allow SSH first, or make sure you have physical access.');
       }
@@ -416,7 +452,7 @@ function buildPlan(request, context = {}) {
           warnings.push('This opens a port to every device that can reach this computer. '
             + 'Restrict it to a trusted network address if possible.');
         }
-        if ((rule.action === 'deny' || rule.action === 'reject') && rule.direction === 'in' && touchesSsh(rule)) {
+        if ((rule.action === 'deny' || rule.action === 'reject') && rule.direction === 'in' && touchesSsh(rule, context.profilePorts)) {
           risk = 'high';
           warnings.push('This blocks SSH (port 22). If you manage this computer remotely over SSH, '
             + 'you can lock yourself out. Make sure you have physical access or another way in.');
@@ -434,19 +470,25 @@ function buildPlan(request, context = {}) {
       if (!number) throw new Error('That rule number is not valid.');
       const snapshot = cleanText(request.snapshot || '', 300);
       const current = rules.find(r => r.number === number);
+      if (context.rulesKnown && context.rulesNumbered === false) {
+        throw new Error('The numbered rule list could not be read, so deleting by number is unsafe. Refresh the status first.');
+      }
       if (context.rulesKnown && !current) {
         throw new Error('That rule no longer exists. Refresh the rule list and try again.');
+      }
+      if (context.rulesKnown && !snapshot) {
+        throw new Error('Refresh the rule list and select the rule again, so the exact rule can be checked.');
       }
       if (current && snapshot && current.raw !== snapshot) {
         throw new Error('The rule list changed since you selected this rule. Refresh and review again.');
       }
       title = `Delete rule ${number}`;
       effect = current
-        ? `Rule ${number} (${current.to}, ${current.action} ${current.direction}, from ${current.from}) is removed. `
+        ? `Rule ${number} (${current.to}, ${current.action} ${current.direction === 'fwd' ? 'forwarded' : current.direction}, from ${current.from}) is removed. `
           + 'Later rules move up one number. Traffic that only this rule allowed will fall back to the default policy.'
         : `Rule ${number} is removed. Later rules move up one number.`;
       risk = 'medium';
-      if (current && sshExposure([current])) {
+      if (current && sshExposure([current], context.profilePorts)) {
         risk = 'high';
         warnings.push('This rule allows SSH. Deleting it can lock out remote SSH access if no other rule allows port 22.');
       }
@@ -498,9 +540,22 @@ class PlanStore {
   }
   create(plan) {
     this.prune();
-    let id;
-    if (this.randomHex) id = this.randomHex();
-    else id = require('crypto').randomBytes(24).toString('hex');
+    // Bound the store: a renderer spamming plan creation must not grow
+    // memory without limit inside the TTL window. Oldest plans (whose
+    // review modal is no longer reachable) are evicted first.
+    while (this.plans.size >= 32) {
+      const oldest = this.plans.keys().next().value;
+      if (oldest === undefined) break;
+      this.plans.delete(oldest);
+    }
+    let id = null;
+    for (let attempt = 0; attempt < 8 && id === null; attempt++) {
+      const candidate = this.randomHex
+        ? this.randomHex()
+        : require('crypto').randomBytes(24).toString('hex');
+      if (!this.plans.has(candidate)) id = candidate;
+    }
+    if (id === null) throw new Error('Could not create a plan token. Try again.');
     const expiresAt = this.now() + this.ttlMs;
     this.plans.set(id, { plan, expiresAt });
     return { planId: id, expiresAt };
@@ -547,6 +602,10 @@ function buildReport({ generatedAt, hostname, status, listening, profiles }) {
   lines.push('');
   if (!status || status.available === false) {
     lines.push('Firewall: UFW was not found on this system.');
+  } else if (status.status === 'needs-admin' || status.status === 'unknown') {
+    lines.push('Firewall status: could not be read (administrator approval may be required).');
+    lines.push('This report is INCOMPLETE: rules and default policies are not included,');
+    lines.push('which does not mean the firewall has no rules.');
   } else {
     lines.push(`Firewall status: ${status.status}`);
     if (status.logging) lines.push(`Logging: ${status.logging}`);
@@ -581,11 +640,43 @@ function buildReport({ generatedAt, hostname, status, listening, profiles }) {
   return lines.join('\n') + '\n';
 }
 
+/* ---------------- Atomic file write (report export) ----------------
+   Writing directly to the chosen path truncates an existing report
+   before the new one is safely on disk: a crash or a full disk then
+   destroys both. Write a private temp file in the same directory,
+   fsync it, then rename over the target (rename replaces a symlink
+   itself instead of following it). On any failure the previous file
+   is untouched and the temp file is removed. */
+async function atomicWriteFile(target, text) {
+  const dir = path.dirname(target);
+  const tmp = path.join(dir,
+    `.firewallforge-${process.pid}-${require('crypto').randomBytes(8).toString('hex')}.tmp`);
+  let handle = null;
+  try {
+    handle = await fsp.open(tmp, 'wx', 0o600);
+    await handle.writeFile(text, 'utf8');
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await fsp.rename(tmp, target);
+  } catch (e) {
+    if (handle) { try { await handle.close(); } catch {} }
+    try { await fsp.unlink(tmp); } catch {}
+    throw e;
+  }
+  // Best-effort directory fsync so the rename itself survives a crash.
+  try {
+    const dirHandle = await fsp.open(dir, 'r');
+    try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+  } catch {}
+  return target;
+}
+
 module.exports = {
   ACTIONS, DIRECTIONS, PROTOCOLS, POLICIES, PLAN_TTL_MS, MAX_RULES, PRESETS,
   cleanText, validatePort, validatePortSpec, validateProtocol, validateIpOrCidr,
   validateProfileName, validateComment, validateRuleNumber,
   parseUfwStatus, parseUfwRules, parseAppProfiles, parseAppList, parseListening,
   buildPlan, normalizeRule, describeRule, shellPreview, sshExposure, touchesSsh,
-  PlanStore, filterRules, buildReport,
+  PlanStore, filterRules, buildReport, atomicWriteFile, specIncludesSsh,
 };

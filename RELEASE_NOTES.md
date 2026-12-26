@@ -1,3 +1,27 @@
+# FirewallForge 1.0.3
+
+Hardening release by A.R.J. Native Linux desktop application: AppImage and
+.deb (x64), unsigned; verify downloads against SHA256SUMS.
+
+- Outgoing address-restricted rules now restrict the destination address
+  (previously the local source was matched instead).
+- SSH lockout detection covers multiport, range, and application-profile
+  rules; forwarded (FWD) rules are listed instead of dropped.
+- Plans are checked against fresh status, delete requires the numbered
+  rule list and an exact snapshot, and partial multi-step failures state
+  which steps were already applied.
+- System tools run by absolute path, plan previews show the exact
+  commands, report export is atomic, and Escape cancels an open plan.
+- Existing settings and user data are preserved.
+
+## Assets
+
+- `FirewallForge-1.0.3-linux-x86_64.AppImage`
+- `FirewallForge-1.0.3-linux-amd64.deb`
+- `SHA256SUMS` — verify downloads against these checksums.
+
+---
+
 # FirewallForge 1.0.2
 
 Release date: 2026-12-18. Owner and author: A.R.J.
@@ -13,14 +37,6 @@ installing or running.
 - Assets: `FirewallForge-1.0.2-linux-x86_64.AppImage`, `FirewallForge-1.0.2-linux-amd64.deb`, and `SHA256SUMS`.
 - Existing settings and user data are preserved.
 
-## Honest testing status
-
-- Automated test suite: 38 tests, 38 pass, 0 fail (run 2026-12-18 before building).
-- Scroll fix verified in the built app.asar of the packaged build.
-- Real Ubuntu desktop hardware was **not** tested for this build;
-  verification used the automated suite and packaged-file inspection
-  in the build environment. The packages are unsigned (no code-signing
-  certificate).
 
 ---
 

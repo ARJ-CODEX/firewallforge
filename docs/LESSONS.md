@@ -119,3 +119,27 @@ Owner: A.R.J. Recorded during the 1.0.0 build (2026-12-16).
 - **No main-process job claim:** two plans could interleave ufw steps.
   Fix: synchronous claim before token consumption. UFW profile file
   cap (100) now sets `profilesTruncated`, shown in the UI.
+
+## Self bug-hunt (2026-12-25, before reviewer)
+
+- **Direction semantics:** an outgoing address-restricted rule used
+  `from <address>`, matching the local source instead of the chosen
+  destination. Incoming restricts source, outgoing restricts
+  destination; test both argv forms, not only incoming.
+- **which() is not execution:** resolving a tool in fixed system dirs
+  but spawning the bare name still searches PATH. Always execute the
+  resolved absolute path (pkexec/ufw/ss) and preview that exact path.
+- **Cached status goes stale:** delete snapshots and SSH warnings were
+  checked against a status read arbitrarily long ago, and synthesized
+  rule numbers from the verbose listing could drive a delete. Plans
+  now require fresh status, a snapshot, and a truly numbered listing.
+- **Partial multi-step failure:** earlier applied steps were not stated
+  and the stale cache survived. Say what was applied; invalidate.
+- **SSH detection:** multiport (`22,443/tcp`), range (`20:25/tcp`), and
+  profile-port rules were invisible to the lockout check; FWD rules
+  were dropped by the parser. Parse specs, do not regex one shape.
+- **Render caps:** 2000 table rows scrolled at 66.6ms median frame
+  (Xvfb software rendering); capping rendered rows at 500 with a plain
+  note restored 16.7ms. Search still covers every rule.
+- **Timer leak:** the back-law 30s cleanup bound timer was never
+  cleared and held the test process for 30s. Clear race timers.

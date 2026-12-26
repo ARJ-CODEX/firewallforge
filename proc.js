@@ -53,6 +53,10 @@ function runProcess(cmd, args, {
         }, 800);
       }, timeoutMs);
     }
+    // Decode as UTF-8 across chunk boundaries; appending raw Buffers
+    // would corrupt a multibyte character split between chunks.
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', d => { if (out.length < cap) out += d; });
     child.stderr.on('data', d => { if (err.length < errCap) err += d; });
     child.on('error', e => finish(-1, `${(e && e.code) || ''} ${(e && e.message) || e}`.trim(),
@@ -62,6 +66,9 @@ function runProcess(cmd, args, {
        pipes a short drain grace, then kill any remaining group members
        (no orphans) and settle with the real exit code. */
     child.on('exit', code => {
+      // The direct child is gone: cancel the timeout/escalation timers
+      // so they cannot signal a process-group id that may be reused.
+      clearTimeout(timer); clearTimeout(killTimer);
       graceTimer = setTimeout(() => {
         killTree(child, 'SIGKILL');
         finish(code == null ? -1 : code);

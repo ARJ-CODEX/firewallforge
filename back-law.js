@@ -71,7 +71,8 @@ function killTree(child, signal) {
    SIGKILL survivors and wait again, so a confirmed exit leaves no
    zombie/orphaned processes or grandchildren. */
 async function killChildrenAndWait(children, { termMs = 1500, killMs = 700 } = {}) {
-  const list = [...children].filter(c => c && c.exitCode == null && !c.__backLawExited);
+  const list = [...children].filter(c => c && c.exitCode == null
+    && c.signalCode == null && !c.__backLawExited);
   if (!list.length) { children.clear(); return; }
   const exited = list.map(c => new Promise(resolve => {
     if (c.exitCode != null) return resolve();
@@ -85,7 +86,8 @@ async function killChildrenAndWait(children, { termMs = 1500, killMs = 700 } = {
     Promise.all(exited),
     new Promise(r => setTimeout(r, termMs)),
   ]);
-  const survivors = list.filter(c => !c.__backLawExited && c.exitCode == null);
+  const survivors = list.filter(c => !c.__backLawExited
+    && c.exitCode == null && c.signalCode == null);
   for (const c of survivors) killTree(c, 'SIGKILL');
   if (survivors.length) {
     await Promise.race([
@@ -101,7 +103,12 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
   let confirmed = false;
   let asking = false;
   if (ipcMain && typeof ipcMain.handle === 'function') {
-    ipcMain.handle('back-law:state', (_event, state) => {
+    ipcMain.handle('back-law:state', (event, state) => {
+      // Only the app's own local page may report exit state.
+      const frame = event && event.senderFrame;
+      if (!frame || !String(frame.url || '').startsWith('file://')) {
+        throw new Error('Blocked sender');
+      }
       rendererState = {
         dirty: !!(state && state.dirty),
         running: !!(state && state.running),
@@ -130,11 +137,16 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
         if (response === 1) {
           if (cleanup) {
             // Cleanup is bounded inside each app; the outer race only
-            // guarantees the user is never trapped in a hung exit.
-            await Promise.race([
-              Promise.resolve().then(cleanup).catch(() => {}),
-              new Promise(r => setTimeout(r, 30000)),
-            ]);
+            // guarantees the user is never trapped in a hung exit. The
+            // timer is cleared afterwards so it cannot keep the
+            // process alive for 30 seconds after cleanup finished.
+            let boundTimer = null;
+            try {
+              await Promise.race([
+                Promise.resolve().then(cleanup).catch(() => {}),
+                new Promise(r => { boundTimer = setTimeout(r, 30000); }),
+              ]);
+            } finally { clearTimeout(boundTimer); }
           }
           confirmed = true;
           if (win && !win.isDestroyed()) win.close();

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.3 — 2026-12-25
+
+- Outgoing address-restricted rules now restrict the destination address
+  (previously the local source was matched instead).
+- SSH lockout detection covers multiport, range, and application-profile
+  rules; forwarded (FWD) rules are listed instead of dropped.
+- Plans are checked against fresh status, delete requires the numbered
+  rule list and an exact snapshot, and partial multi-step failures state
+  which steps were already applied.
+- System tools run by absolute path, plan previews show the exact
+  commands, report export is atomic, and Escape cancels an open plan.
+
+- Unsigned Linux x86_64 AppImage and .deb; verify the SHA-256 checksums.
+
 ## 1.0.2 — 2026-12-18
 
 - Scrollability fix (2026-12-18 audit): the fixed-height navigation

@@ -54,5 +54,16 @@ test('CSP: strict style-src kept, no inline style attributes in renderer', () =>
 test('path guard: UFW profile files are never followed through symlinks', () => {
   const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
   assert.match(main, /lstat\(file\)/);
+  assert.match(main, /O_NOFOLLOW/);
   assert.match(main, /isSymbolicLink\(\)\) continue/);
+});
+
+test('spawn: multibyte output split across chunks is not corrupted', async () => {
+  const r = await runProcess(process.execPath, ['-e',
+    'const b=Buffer.from("caf\\u00e9-\\u2713");' +
+    'process.stdout.write(b.subarray(0,4));' +
+    'setTimeout(()=>process.stdout.write(b.subarray(4)),60);'],
+    { timeoutMs: 10000 });
+  assert.equal(r.code, 0);
+  assert.equal(r.out, 'café-✓');
 });

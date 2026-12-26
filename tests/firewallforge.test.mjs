@@ -353,3 +353,106 @@ test('report contains status, rules, listening ports, and ownership', () => {
   const missing = core.buildReport({ status: { available: false }, listening: [] });
   assert.match(missing, /UFW was not found/);
 });
+
+/* ---------- self bug-hunt 2026-12-25 regressions ---------- */
+
+test('outgoing restricted rule restricts the destination, not the source', () => {
+  const plan = core.buildPlan(
+    { kind: 'rule', action: 'deny', direction: 'out', port: '443', protocol: 'tcp', from: '203.0.113.0/24' },
+    { active: true, rules: [] });
+  assert.deepEqual(plan.steps[0].argv,
+    ['deny', 'out', 'from', 'any', 'to', '203.0.113.0/24', 'port', '443', 'proto', 'tcp']);
+  assert.match(plan.effect, /only to 203\.0\.113\.0\/24/);
+});
+
+test('SSH exposure sees multiport, range, and profile-port rules', () => {
+  for (const to of ['22,443/tcp', '20:25/tcp', '22/tcp (v6)', 'OpenSSH']) {
+    assert.equal(core.sshExposure([{ direction: 'in', action: 'allow', to }]), true, to);
+  }
+  for (const to of ['2222/tcp', '22/udp', '443/tcp']) {
+    assert.equal(core.sshExposure([{ direction: 'in', action: 'allow', to }]), false, to);
+  }
+  assert.equal(core.sshExposure(
+    [{ direction: 'in', action: 'limit', to: 'CustomSsh' }],
+    { CustomSsh: '22/tcp' }), true);
+  const rules = core.parseUfwStatus(
+    'Status: active\n[ 1] 22,443/tcp                 ALLOW IN    Anywhere\n').rules;
+  const del = core.buildPlan({ kind: 'delete-rule', number: 1, snapshot: rules[0].raw },
+    { active: true, rules, rulesKnown: true, rulesNumbered: true });
+  assert.equal(del.risk, 'high');
+  const denyProfile = core.buildPlan(
+    { kind: 'rule', action: 'deny', direction: 'in', profile: 'CustomSsh' },
+    { active: true, rules: [], knownProfiles: ['CustomSsh'],
+      profilePorts: { CustomSsh: '22/tcp' } });
+  assert.equal(denyProfile.risk, 'high');
+});
+
+test('forwarded (FWD) rules are parsed, not silently dropped', () => {
+  const rules = core.parseUfwRules(
+    '[ 1] 80/tcp                     ALLOW FWD   Anywhere\n' +
+    '[ 2] 22/tcp                     ALLOW IN    Anywhere\n');
+  assert.equal(rules.length, 2);
+  assert.equal(rules[0].direction, 'fwd');
+  assert.equal(core.filterRules(rules, { direction: 'fwd' }).length, 1);
+});
+
+test('delete requires a snapshot and truly numbered rules', () => {
+  const rules = core.parseUfwStatus(ACTIVE).rules;
+  assert.throws(() => core.buildPlan({ kind: 'delete-rule', number: 2 },
+    { active: true, rules, rulesKnown: true, rulesNumbered: true }), /select the rule again/);
+  assert.throws(() => core.buildPlan(
+    { kind: 'delete-rule', number: 2, snapshot: rules[1].raw },
+    { active: true, rules, rulesKnown: true, rulesNumbered: false }), /numbered rule list/);
+});
+
+test('profile rules reject a combined port or protocol', () => {
+  const ctx = { active: true, rules: [], knownProfiles: ['OpenSSH'] };
+  assert.throws(() => core.buildPlan(
+    { kind: 'rule', action: 'allow', profile: 'OpenSSH', port: '22' }, ctx), /cannot be combined/);
+  assert.throws(() => core.buildPlan(
+    { kind: 'rule', action: 'allow', profile: 'OpenSSH', protocol: 'tcp' }, ctx), /cannot be combined/);
+});
+
+test('plan store is bounded and evicts the oldest plan', () => {
+  const store = new core.PlanStore();
+  const first = store.create({ title: 'first' });
+  for (let i = 0; i < 100; i++) store.create({ title: String(i) });
+  assert.ok(store.size <= 32);
+  assert.throws(() => store.consume(first.planId), /no longer valid/);
+});
+
+test('report for an unreadable status is explicitly incomplete', () => {
+  const report = core.buildReport({
+    status: { available: true, status: 'needs-admin', defaults: {}, rules: [] },
+    listening: [],
+  });
+  assert.match(report, /INCOMPLETE/);
+  assert.doesNotMatch(report, /\(no rules\)/);
+});
+
+test('atomic report write replaces, keeps 0600, never follows a symlink', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-atomic-'));
+  const target = path.join(dir, 'report.txt');
+  fs.writeFileSync(target, 'old report');
+  await core.atomicWriteFile(target, 'new report');
+  assert.equal(fs.readFileSync(target, 'utf8'), 'new report');
+  assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+  // Symlink target: the link itself is replaced, its victim untouched.
+  const victim = path.join(dir, 'victim.txt');
+  fs.writeFileSync(victim, 'victim');
+  const link = path.join(dir, 'link.txt');
+  fs.symlinkSync(victim, link);
+  await core.atomicWriteFile(link, 'via link path');
+  assert.equal(fs.readFileSync(victim, 'utf8'), 'victim');
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), false);
+  assert.equal(fs.readFileSync(link, 'utf8'), 'via link path');
+  // Failure (target is a directory) preserves it and cleans the temp file.
+  const sub = path.join(dir, 'subdir');
+  fs.mkdirSync(sub);
+  await assert.rejects(core.atomicWriteFile(sub, 'nope'));
+  assert.ok(fs.statSync(sub).isDirectory());
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')), []);
+});

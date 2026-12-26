@@ -1,6 +1,6 @@
 # FirewallForge User Guide
 
-Version 1.0.2. Download: https://github.com/ARJ-CODEX/firewallforge/releases
+Version 1.0.3. Download: https://github.com/ARJ-CODEX/firewallforge/releases
 
 By A.R.J. Official GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/firewallforge
@@ -13,7 +13,7 @@ FirewallForge is a friendly manager for the UFW firewall on Ubuntu and similar L
 
 ## Every change is a plan first
 
-No change runs immediately. FirewallForge first builds a plan that shows the exact command that will run, a plain-English explanation of the effect, and any warnings. You must tick the confirmation box before the execute button becomes available. Plans expire after two minutes and each plan can be used only once, so an old or replayed confirmation cannot change your firewall. Cancelling a plan leaves the system completely unchanged.
+No change runs immediately. FirewallForge first builds a plan that shows the exact command that will run, a plain-English explanation of the effect, and any warnings. You must tick the confirmation box before the execute button becomes available. Plans expire after two minutes and each plan can be used only once, so an old or replayed confirmation cannot change your firewall. Cancelling a plan (Cancel button, Escape key, or clicking outside the plan) leaves the system completely unchanged.
 
 ## Administrator approval (pkexec)
 
@@ -33,7 +33,7 @@ The Rules view lists every rule with its number, target, action, direction, and 
 
 ## Add Rule
 
-Choose allow, deny, reject, or limit; incoming or outgoing; then either a port (or range such as 8000:8010) with TCP, UDP, or both, or an installed application profile. You can restrict a port rule to one IP address or network such as 192.168.1.0/24, which is safer than opening a port to everyone. An optional short comment helps you remember why the rule exists. Invalid ports, addresses, or profile names are rejected before any plan is created.
+Choose allow, deny, reject, or limit; incoming or outgoing; then either a port (or range such as 8000:8010) with TCP, UDP, or both, or an installed application profile. You can restrict a port rule to one IP address or network such as 192.168.1.0/24 (the source for incoming rules, the destination for outgoing rules), which is safer than opening a port to everyone. An optional short comment helps you remember why the rule exists. Invalid ports, addresses, or profile names are rejected before any plan is created.
 
 ## Presets
 

@@ -77,7 +77,8 @@ test('back law: close is prevented, Stay keeps the window, Exit cleans up then c
     if (!event.prevented) closed++;
   };
   law.guard(win);
-  handlers['back-law:state']({}, { dirty: true, running: false, detail: 'Unsaved.' });
+  handlers['back-law:state']({ senderFrame: { url: 'file:///app/index.html' } },
+    { dirty: true, running: false, detail: 'Unsaved.' });
   win.close(); // Stay
   await new Promise(r => setTimeout(r, 30));
   assert.equal(closed, 0);
@@ -88,4 +89,16 @@ test('back law: close is prevented, Stay keeps the window, Exit cleans up then c
   assert.equal(cleaned, true);
   assert.equal(closed, 1);
   assert.equal(law.isConfirmed(), true);
+});
+
+test('back law: exit-state reports from non-local senders are blocked', () => {
+  const handlers = {};
+  installBackLaw({
+    app: { quit() {} }, dialog: { showMessageBox: async () => ({ response: 0 }) },
+    ipcMain: { handle: (channel, fn) => { handlers[channel] = fn; } },
+    appName: 'TestForge', getRunning: () => false, cleanup: async () => {},
+  });
+  assert.throws(() => handlers['back-law:state'](
+    { senderFrame: { url: 'https://evil.example/' } }, { dirty: true }), /Blocked sender/);
+  assert.throws(() => handlers['back-law:state']({}, { dirty: true }), /Blocked sender/);
 });

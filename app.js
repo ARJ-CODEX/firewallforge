@@ -61,6 +61,7 @@ function buildNav() {
   }
 }
 async function navigate(view, pushHistory = true) {
+  if (document.querySelector('#planModal')) return false; // review or cancel the plan first
   if (state.view === 'add' && addFormDirty()) {
     const ok = await backLawConfirm({
       title: 'Discard unsaved rule changes?',
@@ -95,19 +96,37 @@ $('#scrim').addEventListener('click', () => {
   $('#drawer').classList.remove('open');
   $('#scrim').hidden = true;
 });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#drawer').classList.contains('open')) {
+    $('#drawer').classList.remove('open');
+    $('#scrim').hidden = true;
+  }
+});
 $('#reduceMotion').addEventListener('change', e => {
   document.body.classList.toggle('reduced-motion', e.target.checked);
 });
-$('#refreshBtn').addEventListener('click', () => refresh(true));
+$('#refreshBtn').addEventListener('click', () => {
+  if (document.querySelector('#planModal')) {
+    toast('Review or cancel the open plan before refreshing.');
+    return;
+  }
+  refresh(true);
+});
 
+let refreshSeq = 0;
+let exportBusyUi = false;
+let adminReadBusy = false;
 async function refresh(announce) {
+  const seq = ++refreshSeq;
   if (state.view === 'add' && addFormInitial !== null) {
     const draft = addFormValues();
     if (draft) state.addDraft = draft;
   }
   loading('Reading firewall status...');
   try {
-    state.data = await api.overview();
+    const data = await api.overview();
+    if (seq !== refreshSeq) return; // a newer refresh superseded this one
+    state.data = data;
     const s = state.data.status;
     const banner = $('#simBanner');
     if (s.simulation) {
@@ -120,6 +139,7 @@ async function refresh(announce) {
     render();
     if (announce) toast('Firewall status refreshed.');
   } catch (e) {
+    if (seq !== refreshSeq) return;
     content.innerHTML = `<div class="alert danger"><h3>Could not read the firewall</h3><p>${esc(cleanError(e))}</p></div>`;
   }
 }
@@ -136,13 +156,18 @@ function render() {
 
 /* ---------------- Plan review modal ---------------- */
 
+let planRequestBusy = false;
 async function requestPlan(request) {
+  if (planRequestBusy || document.querySelector('#planModal')) return;
+  planRequestBusy = true;
   let plan;
   try {
     plan = await api.planCreate(request);
   } catch (e) {
     toast(cleanError(e));
     return;
+  } finally {
+    planRequestBusy = false;
   }
   showPlan(plan);
 }
@@ -180,12 +205,35 @@ function showPlan(plan) {
   };
   confirmBox.addEventListener('change', update);
   if (extraBox) extraBox.addEventListener('change', update);
-  const close = () => { root.innerHTML = ''; };
-  $('#planCancel').addEventListener('click', async () => {
+  const previouslyFocused = document.activeElement;
+  const close = () => {
+    root.innerHTML = '';
+    document.removeEventListener('keydown', onModalKey, true);
+    if (previouslyFocused && previouslyFocused.focus) previouslyFocused.focus();
+  };
+  let cancelling = false;
+  const cancelPlan = async () => {
+    if (cancelling) return;
+    cancelling = true;
     try { await api.planCancel(plan.planId); } catch {}
     close();
     toast('Plan cancelled. Nothing was changed.');
+  };
+  const onModalKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelPlan(); return; }
+    if (e.key !== 'Tab') return;
+    const focusables = [...root.querySelectorAll('button:not([disabled]), input:not([disabled])')];
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', onModalKey, true);
+  root.querySelector('.modal-back').addEventListener('click', e => {
+    if (e.target === e.currentTarget) cancelPlan();
   });
+  $('#planCancel').addEventListener('click', cancelPlan);
   executeBtn.addEventListener('click', async () => {
     executeBtn.disabled = true;
     executeBtn.textContent = 'Working...';
@@ -216,15 +264,29 @@ function renderOverview() {
   const { status: s, listening, profiles, profilesTruncated } = state.data;
   const shieldClass = s.active ? 'on' : (s.status === 'inactive' ? 'off' : 'unknown');
   const shieldText = s.active ? 'PROTECTED' : (s.status === 'inactive' ? 'NOT PROTECTED' : 'UNKNOWN');
+  const profilePorts = {};
+  for (const p of profiles) if (p.ports) profilePorts[p.name] = p.ports;
+  const specHasSsh = spec => String(spec || '').split('|').some(part => {
+    const token = part.trim().split(/\s+/)[0].replace(/\(v6\)$/i, '');
+    const slash = token.lastIndexOf('/');
+    const ports = slash === -1 ? token : token.slice(0, slash);
+    const proto = slash === -1 ? '' : token.slice(slash + 1).toLowerCase();
+    if (proto && proto !== 'tcp') return false;
+    return ports.split(',').some(piece => {
+      const range = piece.match(/^(\d{1,5}):(\d{1,5})$/);
+      return range ? (Number(range[1]) <= 22 && Number(range[2]) >= 22) : piece === '22';
+    });
+  });
   const sshAllowed = (s.rules || []).some(r => r.direction === 'in'
-    && (r.action === 'allow' || r.action === 'limit') && /(^|\D)22(\/tcp|\s|$)|openssh/i.test(r.to));
+    && (r.action === 'allow' || r.action === 'limit')
+    && (specHasSsh(r.to) || /openssh/i.test(r.to) || specHasSsh(profilePorts[r.to])));
   const exposed = listening.filter(r => !r.loopback).length;
   let alerts = '';
   if (s.status === 'missing') {
     alerts += `<div class="alert danger"><h3>UFW is not installed</h3><p>${esc(s.error)}</p></div>`;
   } else if (s.status === 'needs-admin' || s.status === 'unknown') {
     alerts += `<div class="alert"><h3>Status needs administrator approval</h3>
-      <p>${esc(s.error || '')} The read-only command is <span class="mono">pkexec ufw status verbose</span>.</p>
+      <p>${esc(s.error || '')} The read-only command is <span class="mono">${esc(s.pkexecPath || 'pkexec')} ${esc(s.ufwPath || 'ufw')} status verbose</span>.</p>
       <p><button class="btn" id="adminReadBtn">Load status with administrator approval</button></p></div>`;
   } else if (!s.active) {
     alerts += `<div class="alert danger"><h3>The firewall is off</h3>
@@ -262,12 +324,12 @@ function renderOverview() {
         <div class="toolbar">${['allow', 'deny', 'reject'].map(p =>
           `<button class="btn ghost small" data-policy="outgoing:${p}" ${s.defaults.outgoing === p ? 'disabled' : ''}>${p}</button>`).join('')}</div></div>
       <div class="card"><h3>Rules</h3><div class="big">${fmt.format((s.rules || []).length)}</div>
-        <p class="sub">${fmt.format((s.rules || []).filter(r => r.action === 'allow').length)} allow,
+        <p class="sub">${s.rulesTruncated ? 'Rule list truncated at the display limit. ' : ''}${fmt.format((s.rules || []).filter(r => r.action === 'allow').length)} allow,
         ${fmt.format((s.rules || []).filter(r => r.action === 'deny' || r.action === 'reject').length)} block,
         ${fmt.format((s.rules || []).filter(r => r.action === 'limit').length)} limit.</p>
         <button class="btn ghost small" id="gotoRules">Review rules</button></div>
       <div class="card"><h3>Listening ports</h3><div class="big">${fmt.format(listening.length)}</div>
-        <p class="sub">${fmt.format(exposed)} reachable beyond this computer before firewall filtering.
+        <p class="sub">${state.data.listeningTruncated ? 'Listening list truncated at the display limit. ' : ''}${fmt.format(exposed)} reachable beyond this computer before firewall filtering.
         ${fmt.format(profiles.length)} application profiles installed${profilesTruncated ? ' (profile list truncated at 100 files)' : ''}.</p>
         <button class="btn ghost small" id="gotoListening">Review listening ports</button></div>
     </div>`;
@@ -277,17 +339,29 @@ function renderOverview() {
   on('#gotoRules', () => navigate('rules'));
   on('#gotoListening', () => navigate('listening'));
   on('#exportBtn', async () => {
+    if (exportBusyUi) return;
+    exportBusyUi = true;
     try {
       const result = await api.exportReport();
       toast(result.ok ? `Report saved to ${result.path}` : 'Export cancelled.');
     } catch (e) { toast(cleanError(e)); }
+    finally { exportBusyUi = false; }
   });
   on('#adminReadBtn', async () => {
+    if (adminReadBusy) return;
+    adminReadBusy = true;
+    const seq = ++refreshSeq; // supersede any in-flight overview refresh
     loading('Waiting for administrator approval...');
     try {
-      state.data.status = await api.statusWithAdmin();
+      const status = await api.statusWithAdmin();
+      if (seq !== refreshSeq) return;
+      state.data.status = status;
       render();
-    } catch (e) { toast(cleanError(e)); await refresh(false); }
+    } catch (e) {
+      // Keep the status already shown; a cancelled prompt must not wipe it.
+      toast(cleanError(e));
+      if (seq === refreshSeq) render();
+    } finally { adminReadBusy = false; }
   });
   for (const btn of document.querySelectorAll('[data-policy]')) {
     btn.addEventListener('click', () => {
@@ -316,7 +390,7 @@ function renderRules() {
           `<option value="${a}" ${f.action === a ? 'selected' : ''}>${a === 'all' ? 'All actions' : a}</option>`).join('')}
       </select>
       <select id="ruleDirection" aria-label="Filter by direction">
-        ${[['all', 'All directions'], ['in', 'Incoming'], ['out', 'Outgoing']].map(([v, label]) =>
+        ${[['all', 'All directions'], ['in', 'Incoming'], ['out', 'Outgoing'], ['fwd', 'Forwarded']].map(([v, label]) =>
           `<option value="${v}" ${f.direction === v ? 'selected' : ''}>${label}</option>`).join('')}
       </select>
       <span class="spacer"></span>
@@ -331,16 +405,21 @@ function renderRules() {
       && (f.direction === 'all' || r.direction === f.direction)
       && (!q || [r.number, r.to, r.action, r.direction, r.from, r.comment || '']
         .join(' ').toLowerCase().includes(q)));
+    // Cap rendered rows: a several-thousand-row table scrolls badly.
+    // Search/filter still covers every rule; the note says so plainly.
+    const shownRows = rows.slice(0, 500);
     $('#rulesBody').innerHTML = rows.length ? `
-      <p class="sub">Showing ${fmt.format(rows.length)} of ${fmt.format((s.rules || []).length)} rules.
+      <p class="sub">Showing ${fmt.format(shownRows.length)} of ${fmt.format(rows.length)} matching rules
+      (${fmt.format((s.rules || []).length)} total).${rows.length > shownRows.length
+        ? ' Refine the search or filters to see the rest.' : ''}
       Rules are evaluated in number order.</p>
       <div class="table-wrap"><table>
         <thead><tr><th>#</th><th>To</th><th>Action</th><th>Direction</th><th>From</th><th>Comment</th><th></th></tr></thead>
-        <tbody>${rows.map(r => `<tr>
+        <tbody>${shownRows.map(r => `<tr>
           <td>${fmt.format(r.number)}</td>
           <td class="mono">${esc(r.to)}</td>
           <td>${actionPill(r.action)}</td>
-          <td>${r.direction === 'in' ? 'Incoming' : 'Outgoing'}</td>
+          <td>${r.direction === 'in' ? 'Incoming' : r.direction === 'fwd' ? 'Forwarded' : 'Outgoing'}</td>
           <td class="mono">${esc(r.from)}</td>
           <td>${esc(r.comment || '')}</td>
           <td><button class="btn ghost small" data-delete="${r.number}">Delete...</button></td>
@@ -362,10 +441,13 @@ function renderRules() {
   $('#ruleDirection').addEventListener('change', e => { f.direction = e.target.value; draw(); });
   $('#gotoAdd').addEventListener('click', () => navigate('add'));
   $('#exportBtn2').addEventListener('click', async () => {
+    if (exportBusyUi) return;
+    exportBusyUi = true;
     try {
       const result = await api.exportReport();
       toast(result.ok ? `Report saved to ${result.path}` : 'Export cancelled.');
     } catch (e) { toast(cleanError(e)); }
+    finally { exportBusyUi = false; }
   });
 }
 
@@ -501,10 +583,12 @@ function renderPresets() {
 /* ---------------- Listening ---------------- */
 
 function renderListening() {
-  const rows = state.data.listening || [];
+  const allRows = state.data.listening || [];
+  const rows = allRows.slice(0, 500); // render cap, as in the rules view
   content.innerHTML = `
     <p class="sub">Programs accepting connections on this computer. The firewall rules decide
-    whether network traffic can actually reach them.</p>
+    whether network traffic can actually reach them.${allRows.length > rows.length
+      ? ` Showing the first ${fmt.format(rows.length)} of ${fmt.format(allRows.length)} listening ports.` : ''}</p>
     ${rows.length ? `<div class="table-wrap" id="listenBody"><table>
       <thead><tr><th>Port</th><th>Protocol</th><th>Address</th><th>Service</th><th>Program</th><th>Exposure</th><th></th></tr></thead>
       <tbody>${rows.map(r => `<tr>
@@ -521,7 +605,20 @@ function renderListening() {
     : '<div class="empty" id="listenBody">No listening ports were detected.</div>'}`;
   const wire = (attr, action) => {
     for (const btn of document.querySelectorAll(`[data-listen-${attr}]`)) {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
+        const draft = state.addDraft;
+        const draftMeaningful = draft && (draft.port || draft.comment || draft.from
+          || draft.action !== 'allow' || draft.direction !== 'in'
+          || draft.mode === 'profile' || draft.protocol !== 'tcp');
+        if (draftMeaningful) {
+          const ok = await backLawConfirm({
+            title: 'Discard unsaved rule changes?',
+            body: 'The Add Rule form has unsaved changes. Discard them and prepare this rule, or keep editing?',
+            keepLabel: 'Keep editing', discardLabel: 'Discard changes',
+          });
+          if (!ok) return;
+          state.addDraft = null; addFormInitial = null;
+        }
         const [port, protocol] = btn.dataset[`listen${attr[0].toUpperCase()}${attr.slice(1)}`].split(':');
         state.prefill = { action, direction: 'in', port, protocol };
         navigate('add');
@@ -555,7 +652,7 @@ function renderSupport() {
           <dt>GitHub</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX">github.com/ARJ-CODEX</button></dd>
           <dt>Repository</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX/firewallforge">github.com/ARJ-CODEX/firewallforge</button></dd>
           <dt>License</dt><dd>Proprietary A.R.J license</dd>
-          <dt>Version</dt><dd>1.0.2 (unsigned build)</dd>
+          <dt>Version</dt><dd>1.0.3 (unsigned build)</dd>
         </dl></div>
       <div class="card"><h3>Contributor credit</h3>
         <p>A verified bug reporter may opt in to be credited by chosen display name and GitHub
