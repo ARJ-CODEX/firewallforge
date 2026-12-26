@@ -13,7 +13,7 @@ and filter rules, and export a plain-text rules report.
 - GitHub: https://github.com/ARJ-CODEX
 - Repository: https://github.com/ARJ-CODEX/firewallforge
 - License: proprietary A.R.J license (see LICENSE)
-- Version: 1.0.3, unsigned Linux build (AppImage and .deb, x86_64)
+- Version: 1.0.4, unsigned Linux build (AppImage and .deb, x86_64)
 
 ## Safety model
 
@@ -51,14 +51,14 @@ and can list listening ports, but it will not change anything.
 AppImage: make the file executable and run it.
 
 ```sh
-chmod +x FirewallForge-1.0.3-linux-x86_64.AppImage
-./FirewallForge-1.0.3-linux-x86_64.AppImage
+chmod +x FirewallForge-1.0.4-linux-x86_64.AppImage
+./FirewallForge-1.0.4-linux-x86_64.AppImage
 ```
 
 Debian package:
 
 ```sh
-sudo apt install ./FirewallForge-1.0.3-linux-amd64.deb
+sudo apt install ./FirewallForge-1.0.4-linux-amd64.deb
 ```
 
 The build is unsigned; verify downloads with the published SHA256SUMS.
@@ -91,9 +91,11 @@ FF_DRY_RUN=1 npm start          # review real status, never execute
 ## Support and Pro
 
 FirewallForge is free to use and the free version is complete for everyday
-firewall management. A Pro and sponsor path is prepared in the app; no
-checkout, wallet address, or price is active until A.R.J publishes official
-details.
+firewall management. A Pro path is prepared in the architecture; no Pro
+checkout, price, or license activation is active in this release. You can
+support A.R.J voluntarily through the coffee icon in the app, which opens
+the official donate page: https://arj-donate.pages.dev. No feature is
+locked behind a donation.
 
 ## Version 1.0.1 — closing and unsaved changes
 
@@ -106,7 +108,7 @@ After you confirm Exit, FirewallForge stops its own helper processes and waits
 for cleanup, so no zombie or orphaned processes are left behind. Saved
 data and settings are preserved.
 
-Download FirewallForge 1.0.3 (AppImage or .deb, Linux x86_64, unsigned) from
+Download FirewallForge 1.0.4 (AppImage or .deb, Linux x86_64, unsigned) from
 the official releases page:
 https://github.com/ARJ-CODEX/firewallforge/releases — verify your download
 against the published `SHA256SUMS` before installing.

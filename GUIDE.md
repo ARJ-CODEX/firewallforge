@@ -1,6 +1,6 @@
 # FirewallForge User Guide
 
-Version 1.0.3. Download: https://github.com/ARJ-CODEX/firewallforge/releases
+Version 1.0.4. Download: https://github.com/ARJ-CODEX/firewallforge/releases
 
 By A.R.J. Official GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/firewallforge
@@ -61,7 +61,7 @@ If the status cannot be read, check that UFW is installed and use the administra
 
 ## Support and Pro
 
-FirewallForge is free to use and the free version is complete for everyday firewall management. A Pro and sponsor path is prepared in the Support view; no checkout, wallet, or price is active until A.R.J publishes official details.
+FirewallForge is free to use and the free version is complete for everyday firewall management. A Pro path is prepared in the architecture, but no Pro checkout, price, or license activation is active in this release. You can support A.R.J voluntarily through the coffee icon in the app, which opens the official donate page: https://arj-donate.pages.dev. No feature is locked behind a donation.
 
 ## Contributor credit
 

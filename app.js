@@ -13,7 +13,7 @@ const VIEWS = [
   ['presets', 'Presets', 'Reviewed plans for common needs'],
   ['listening', 'Listening Ports', 'Services accepting connections'],
   ['guide', 'Guide', 'Complete user guide'],
-  ['support', 'Support', 'Pro, sponsor, and project links'],
+  ['support', 'Support', 'Pro, sponsor, and about'],
 ];
 let state = { data: null, view: 'overview', history: [], prefill: null, addDraft: null, ruleFilter: { query: '', action: 'all', direction: 'all' } };
 let addFormInitial = null;
@@ -643,28 +643,20 @@ function renderSupport() {
         <p>FirewallForge is free to use. Status, rules, presets, listening ports, plan review,
         and report export are complete in the free version.</p></div>
       <div class="card"><h3>Pro and sponsor</h3>
-        <p>A Pro and sponsor path is prepared. There is no checkout, no wallet address, and no price
-        active yet: nothing here can take a payment, and no fake checkout is shown. Official details
-        will be published by A.R.J when ready.</p></div>
+        <p>A Pro path is prepared in the architecture. There is no checkout, no Pro price,
+        and no license activation active in this release, and no fake checkout is shown.
+        You can support A.R.J voluntarily through the coffee icon in this app, which opens the official donate page. No feature is locked behind a donation.</p></div>
       <div class="card"><h3>Project</h3>
         <dl class="kv">
           <dt>Owner</dt><dd>A.R.J</dd>
-          <dt>GitHub</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX">github.com/ARJ-CODEX</button></dd>
-          <dt>Repository</dt><dd><button class="btn ghost small" data-link="https://github.com/ARJ-CODEX/firewallforge">github.com/ARJ-CODEX/firewallforge</button></dd>
           <dt>License</dt><dd>Proprietary A.R.J license</dd>
-          <dt>Version</dt><dd>1.0.3 (unsigned build)</dd>
+          <dt>Version</dt><dd>1.0.4 (unsigned build)</dd>
         </dl></div>
       <div class="card"><h3>Contributor credit</h3>
         <p>A verified bug reporter may opt in to be credited by chosen display name and GitHub
         profile as a development contributor. A.R.J remains the owner. See CONTRIBUTING.md in the
         repository for the policy.</p></div>
     </div>`;
-  for (const btn of document.querySelectorAll('[data-link]')) {
-    btn.addEventListener('click', async () => {
-      try { await api.openExternal(btn.dataset.link); }
-      catch (e) { toast(cleanError(e)); }
-    });
-  }
 }
 
 buildNav();
