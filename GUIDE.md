@@ -1,23 +1,23 @@
 # FirewallForge User Guide
 
-Version 1.0.4. Download: https://github.com/ARJ-CODEX/firewallforge/releases
+Version 1.0.12. Download: https://github.com/ARJ-CODEX/firewallforge/releases
 
-By A.R.J. Official GitHub: https://github.com/ARJ-CODEX
+Owner: A.R.J. Official GitHub: https://github.com/ARJ-CODEX
 Repository: https://github.com/ARJ-CODEX/firewallforge
 
 This guide is also available inside the app (Guide view).
 
 ## What FirewallForge does
 
-FirewallForge is a friendly manager for the UFW firewall on Ubuntu and similar Linux systems. It shows whether the firewall is on, the current rules, default policies, application profiles, and the ports your computer is listening on. It can add and delete rules, apply presets, change default policies, turn the firewall on or off, and export a rules report. Viewing information never changes anything.
+FirewallForge is a friendly manager for the UFW firewall on Ubuntu and similar Linux systems. It shows whether the firewall is on, the current rules, default policies, application profiles, and the ports your computer is listening on. It can add, edit, duplicate, reorder, and delete rules, apply presets, change default policies, turn the firewall on or off, back up and restore rules, show blocked attempts from the firewall log, create temporary rules, save network profiles such as Home and Public, and export a rules report. Viewing information never changes anything.
 
 ## Every change is a plan first
 
-No change runs immediately. FirewallForge first builds a plan that shows the exact command that will run, a plain-English explanation of the effect, and any warnings. You must tick the confirmation box before the execute button becomes available. Plans expire after two minutes and each plan can be used only once, so an old or replayed confirmation cannot change your firewall. Cancelling a plan (Cancel button, Escape key, or clicking outside the plan) leaves the system completely unchanged.
+No change runs immediately. FirewallForge first builds a plan that shows the exact command that will run, a plain-English explanation of the effect, and any warnings. You must tick the confirmation box before the execute button becomes available. Plans expire after two minutes and each plan can be used only once, so an old or replayed confirmation cannot change your firewall. Before a plan is applied, the current status is re-read and compared with the reviewed plan; if the firewall changed in the meantime, the plan is refused and must be reviewed again. Cancelling a plan (Cancel button, Escape key, or clicking outside the plan) leaves the system completely unchanged.
 
 ## Administrator approval (pkexec)
 
-Changing firewall rules needs administrator rights. FirewallForge asks through the system administrator prompt (pkexec) for each approved plan. It never asks for your password itself, never stores it, and never runs privileged commands silently. If pkexec or UFW is missing, FirewallForge fails closed: it explains the problem and changes nothing.
+Changing firewall rules needs administrator rights. FirewallForge asks through the system administrator prompt (pkexec) for each approved plan. It never asks for your password itself, never stores it, and never runs privileged commands silently. If pkexec or UFW is missing, FirewallForge fails closed: it explains the problem and changes nothing. A multi-step plan runs its reviewed steps in order under one approval through a fixed batch runner (pkexec python3 -c with the exact reviewed steps as data; no shell), and this is disclosed in the plan window. On systems where reading the status needs approval, applying a plan may also ask approval for the read-only commands pkexec ufw status verbose and pkexec ufw status numbered before and after the change, to re-check and read back the result. Saving a backup or a network profile needs a current rule list, so on such systems it may ask approval for the same two read-only status commands first; this is shown in the Rules and Network Profiles views, and cancelling saves nothing. Nothing else ever runs with administrator rights.
 
 ## Lockout safety
 
@@ -25,7 +25,7 @@ Turning the firewall on, denying SSH (port 22), deleting the rule that allows SS
 
 ## Overview
 
-The Overview shows the firewall state, default incoming and outgoing policies, rule count, listening port count, and warnings that need attention. If reading the status needs administrator approval on your system, use the button provided; the exact read-only command is shown first. If UFW is not installed, the Overview explains how to install it and no change is possible until then.
+The Overview shows the firewall state, default incoming and outgoing policies, rule count, listening port count, and warnings that need attention. If reading the status needs administrator approval on your system, use the button provided; the exact read-only commands (status verbose, then status numbered) are shown first, and the system may ask approval for each. If UFW is not installed, the Overview explains how to install it and no change is possible until then.
 
 ## Rules
 
@@ -34,6 +34,26 @@ The Rules view lists every rule with its number, target, action, direction, and 
 ## Add Rule
 
 Choose allow, deny, reject, or limit; incoming or outgoing; then either a port (or range such as 8000:8010) with TCP, UDP, or both, or an installed application profile. You can restrict a port rule to one IP address or network such as 192.168.1.0/24 (the source for incoming rules, the destination for outgoing rules), which is safer than opening a port to everyone. An optional short comment helps you remember why the rule exists. Invalid ports, addresses, or profile names are rejected before any plan is created.
+
+## Backup and restore
+
+In the Rules view, "Back up rules" saves your current rules and default policies to a JSON backup file you choose. Rules that cannot be recreated safely (for example forwarded rules) are listed inside the file with the reason; IPv6 companion entries are recreated by UFW with their main rule. "Restore backup" lets you choose a backup file, validates it strictly, and shows a plan that adds only the rules that are missing and applies the saved default policies. Existing rules are kept, nothing runs until you confirm the exact commands, and the result is read back and checked against the plan. A restore or profile switch that needs more than 64 steps is applied as reviewed batches of at most 64 steps: after each batch, restore the same backup file (or switch/apply the profile) again to review and apply the next batch, until FirewallForge reports that the current rules already match.
+
+## Blocked attempts log
+
+The Blocked Attempts view reads the recent firewall log (/var/log/ufw.log), newest first, with search and a blocked/allowed filter. If reading the log needs administrator approval, the exact read-only command is shown first. On a blocked entry, "Allow plan" prepares a reviewed rule allowing that source address to that port; it never applies anything by itself.
+
+## Edit, duplicate, and reorder rules
+
+Each rule row has Edit, Duplicate, Move up, Move down, and Delete. Edit opens the rule in the form and submitting builds a replacement plan: for a real change the new rule is added or inserted before the old one is deleted; a comment-only edit and a move delete first and re-insert at the same or new position, so the rule is briefly absent between the two reviewed steps (UFW would skip inserting a rule that already exists). Duplicate opens a copy in the form for you to adjust, then review as a plan. Move up/down swaps a rule with its neighbour through a plan, because rules are evaluated in number order. Where IPv6 companion entries would make numbered reordering unsafe, FirewallForge refuses and explains why instead of guessing.
+
+## Temporary rules
+
+In Add Rule you can mark a rule temporary for 15 minutes, 1 hour, 4 hours, 24 hours, or 7 days. The expiry time is stored in the rule comment, so it survives closing the app. When a temporary rule expires, FirewallForge shows it on the Overview and asks you to review a deletion plan. Deletion still needs your confirmation and administrator approval; a temporary rule never deletes itself silently, and if the app is closed it stays until you next open FirewallForge and approve its removal.
+
+## Network profiles
+
+The Network Profiles view saves the current rules and default policies under a name such as Home or Public, stored locally on this computer. "Switch to this profile" shows a plan that adds the profile rules, deletes current rules that are not in the profile, and applies its default policies. "Add missing rules" only adds what is missing and keeps everything else. Both are reviewed plans with exact commands, extra confirmation for a full switch, lockout warnings, and read-back verification.
 
 ## Presets
 

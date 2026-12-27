@@ -192,5 +192,8 @@ main{min-height:0;overflow-y:auto;padding-bottom:32px;scrollbar-gutter:stable}
 @media(max-width:900px){#toast,.toast{left:50%;right:auto;top:84px;bottom:auto;transform:translate(-50%,-12px);max-width:min(92vw,560px)}#toast.show,.toast.show{transform:translate(-50%,0)}}
 
 @media(min-width:901px){:root{--arj-strip:0px}}
-body:has(#drawer.open){--arj-strip:0px}
-body:has(#drawer.open)
+
+/* Group-4 features: row actions wrap, never overflow */
+.row-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row-actions .btn{white-space:nowrap}
+#profileName{flex:1 1 220px;min-width:min(220px,100%)}

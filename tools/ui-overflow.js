@@ -1,5 +1,5 @@
 'use strict';
-/* FirewallForge visual overflow audit by A.R.J: every view at 800x600,
+/* FirewallForge visual overflow audit: every view at 800x600,
    1024x768 and 1280x800, each also with a 22px root font, using hostile
    seeded data (long unbroken labels, paths, device names and huge
    numbers) from tools/ui-overflow-stub-preload.js. Asserts the document

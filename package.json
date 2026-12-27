@@ -1,8 +1,8 @@
 {
   "name": "firewallforge",
-  "version": "1.0.4",
+  "version": "1.0.12",
   "private": true,
-  "description": "FirewallForge by A.R.J: friendly UFW firewall manager for Ubuntu with plan-first safety.",
+  "description": "FirewallForge: friendly UFW firewall manager for Ubuntu with plan-first safety.",
   "author": "A.R.J",
   "homepage": "https://github.com/ARJ-CODEX/firewallforge",
   "main": "main.js",
@@ -13,7 +13,7 @@
     "dist:linux": "electron-builder --linux AppImage deb --x64"
   },
   "devDependencies": {
-    "electron": "^35.0.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.0.0"
   },
   "build": {
@@ -59,12 +59,12 @@
       "icon": "icon-512.png",
       "artifactName": "FirewallForge-${version}-linux-${arch}.${ext}",
       "maintainer": "A.R.J <ARJ-CODEX@users.noreply.github.com>",
-      "synopsis": "Friendly UFW firewall manager for Ubuntu by A.R.J.",
-      "description": "FirewallForge by A.R.J: friendly UFW firewall manager for Ubuntu. Status, rules, presets, listening ports, plan-first safety with exact command preview and administrator approval. https://github.com/ARJ-CODEX/firewallforge",
+      "synopsis": "Friendly UFW firewall manager for Ubuntu.",
+      "description": "FirewallForge: friendly UFW firewall manager for Ubuntu. Status, rules, presets, listening ports, plan-first safety with exact command preview and administrator approval. https://github.com/ARJ-CODEX/firewallforge",
       "desktop": {
         "entry": {
           "Name": "FirewallForge",
-          "Comment": "Ubuntu firewall manager by A.R.J",
+          "Comment": "Ubuntu firewall manager",
           "Categories": "System;Utility;",
           "Keywords": "firewall;ufw;security;ports;ubuntu;",
           "StartupWMClass": "FirewallForge"

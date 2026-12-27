@@ -1,5 +1,5 @@
 'use strict';
-/* FirewallForge overflow-audit stub by A.R.J. Hostile seeded data only:
+/* FirewallForge overflow-audit stub. Hostile seeded data only:
    long unbroken hostnames, rule targets, comments, profile names and
    huge numbers. No system access. */
 const { contextBridge } = require('electron');
